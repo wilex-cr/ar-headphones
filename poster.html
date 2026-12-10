@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Генератор плаката — Sound Without Limits</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0a0f14; color: #eefbfc; font: 16px system-ui, sans-serif; }
+    main { width: min(100% - 32px, 640px); margin: 24px auto; }
+    form { display: grid; gap: 8px; margin-bottom: 16px; }
+    input, button { min-height: 44px; border-radius: 8px; font: inherit; }
+    input { width: 100%; padding: 8px 12px; color: inherit; background: #12222a; border: 1px solid #567580; }
+    button { justify-self: start; padding: 8px 16px; border: 0; background: #00e5ff; color: #06151a; font-weight: 700; }
+    button:disabled { opacity: .6; }
+    #status { margin: 0; min-height: 1.5em; color: #b7dbe0; }
+
+    /* Предпросмотр масштабируется, исходный плакат всегда имеет размер 1080 × 1350. */
+    #preview { position: relative; overflow: hidden; aspect-ratio: 4 / 5; }
+    #poster {
+      width: 1080px;
+      height: 1350px;
+      padding: 70px 74px 54px;
+      overflow: hidden;
+      background: linear-gradient(155deg, #0a0f14, #001a1f);
+      transform: scale(var(--preview-scale, 1));
+      transform-origin: top left;
+      font-family: Arial, sans-serif;
+    }
+    #preview.exporting { width: 1080px; height: 1350px; overflow: visible; }
+    #preview.exporting #poster { transform: none; }
+    .accent { width: 96px; height: 8px; margin-bottom: 29px; background: #00e5ff; }
+    h1 { margin: 0; font-size: 112px; line-height: .96; letter-spacing: -5px; font-weight: 900; }
+    h1 span { color: #4af2ff; }
+    .subtitle { margin: 25px 0 0; font-size: 39px; color: #b7dbe0; }
+    .art { display: block; width: 100%; height: 568px; }
+    .qr-area { display: flex; justify-content: center; }
+    #qr { display: block; width: 300px; height: 300px; background: white; }
+  </style>
+</head>
+<body>
+  <main>
+    <form id="settings">
+      <label for="url">Ссылка на WebAR</label>
+      <input id="url" type="url" required value="https://example.com" spellcheck="false">
+      <button id="download" type="submit" disabled>Скачать плакат как PNG</button>
+      <p id="status" role="status">Загружаем QR-код…</p>
+    </form>
+
+    <div id="preview">
+      <article id="poster" aria-labelledby="headline">
+        <div class="accent" aria-hidden="true"></div>
+        <h1 id="headline" lang="en">SOUND<br>WITHOUT <span>LIMITS</span></h1>
+        <p class="subtitle">Наведи камеру — включи AR</p>
+
+        <!-- Векторная иллюстрация встроена в плакат и загружается вместе со страницей. -->
+        <svg class="art" viewBox="0 0 932 568" role="img" aria-label="Беспроводные наушники с бирюзовой подсветкой" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="halo">
+              <stop stop-color="#00b6cd" stop-opacity=".38"/>
+              <stop offset="1" stop-color="#00b6cd" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="shell" x2="1" y2="1">
+              <stop stop-color="#35525b"/>
+              <stop offset=".48" stop-color="#14242c"/>
+              <stop offset="1" stop-color="#091014"/>
+            </linearGradient>
+          </defs>
+          <ellipse cx="474" cy="298" rx="340" ry="267" fill="url(#halo)"/>
+          <g fill="none" stroke="#226171">
+            <ellipse cx="474" cy="298" rx="333" ry="204" transform="rotate(-17 474 298)" opacity=".55"/>
+            <ellipse cx="474" cy="298" rx="309" ry="179" transform="rotate(-17 474 298)" opacity=".42"/>
+            <path d="M66 291h87m623 0h90M474 46v42m0 421v25" opacity=".8"/>
+          </g>
+          <circle cx="171" cy="210" r="8" fill="#4af2ff"/>
+          <circle cx="773" cy="392" r="6" fill="#4af2ff"/>
+          <g transform="rotate(-12 474 298)">
+            <path d="M285 346v-44a189 189 0 0 1 378 0v44" fill="none" stroke="#00e5ff" stroke-width="52"/>
+            <path d="M285 346v-44a189 189 0 0 1 378 0v44" fill="none" stroke="url(#shell)" stroke-width="43"/>
+            <path d="M303 309v-7a171 171 0 0 1 342 0v7" fill="none" stroke="#627e86" stroke-width="5"/>
+            <g stroke="#00e5ff" stroke-width="5" fill="url(#shell)">
+              <rect x="231" y="299" width="130" height="184" rx="55"/>
+              <rect x="587" y="299" width="130" height="184" rx="55"/>
+            </g>
+            <g fill="#0a131a" stroke="#45626c" stroke-width="4">
+              <rect x="255" y="321" width="86" height="140" rx="37"/>
+              <rect x="607" y="321" width="86" height="140" rx="37"/>
+            </g>
+            <path d="M278 417v-52m393 52v-52" stroke="#4af2ff" stroke-width="6" stroke-linecap="round"/>
+          </g>
+        </svg>
+
+        <div class="qr-area">
+          <img id="qr" crossorigin="anonymous" width="300" height="300" alt="QR-код для запуска WebAR">
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <script>
+    const form = document.querySelector('#settings');
+    const urlInput = document.querySelector('#url');
+    const preview = document.querySelector('#preview');
+    const poster = document.querySelector('#poster');
+    const qr = document.querySelector('#qr');
+    const download = document.querySelector('#download');
+    const status = document.querySelector('#status');
+    let qrRequest = 0;
+    let inputTimer;
+
+    new ResizeObserver(() => {
+      preview.style.setProperty('--preview-scale', preview.clientWidth / 1080);
+    }).observe(preview);
+
+    // Задержка при вводе сокращает число запросов и не даёт скачать старый QR.
+    async function updateQr() {
+      const currentRequest = ++qrRequest;
+      const value = urlInput.value.trim();
+      download.disabled = true;
+      if (!urlInput.validity.valid || !/^https?:\/\//i.test(value)) {
+        qr.removeAttribute('src');
+        status.textContent = 'Введите полную ссылку, начиная с https:// или http://.';
+        return;
+      }
+
+      status.textContent = 'Загружаем QR-код…';
+      // Белое поле вокруг кода помогает камере распознать его на тёмном фоне.
+      qr.src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&qzone=4&data=' + encodeURIComponent(value);
+      try {
+        await qr.decode();
+        if (currentRequest !== qrRequest) return;
+        download.disabled = false;
+        status.textContent = '';
+      } catch {
+        if (currentRequest === qrRequest) {
+          status.textContent = 'QR-код не загрузился. Проверьте подключение и повторите ввод ссылки.';
+        }
+      }
+    }
+
+    urlInput.addEventListener('input', () => {
+      qrRequest++;
+      download.disabled = true;
+      clearTimeout(inputTimer);
+      inputTimer = setTimeout(updateQr, 300);
+    });
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (download.disabled) return;
+      download.disabled = true;
+      urlInput.disabled = true;
+      status.textContent = 'Готовим PNG…';
+      try {
+        // Убираем масштаб только в копии html2canvas. Экспорт всегда 1080 × 1350 px.
+        const canvas = await html2canvas(poster, {
+          scale: 1,
+          width: 1080,
+          height: 1350,
+          windowWidth: 1200,
+          windowHeight: 1600,
+          useCORS: true,
+          onclone: documentCopy => documentCopy.querySelector('#preview').classList.add('exporting')
+        });
+        const link = document.createElement('a');
+        link.download = 'poster.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        status.textContent = 'Плакат готов к скачиванию.';
+      } catch (error) {
+        console.error('Ошибка экспорта плаката.', error);
+        status.textContent = 'Не удалось сохранить PNG. Проверьте подключение и повторите попытку.';
+      } finally {
+        urlInput.disabled = false;
+        download.disabled = false;
+      }
+    });
+
+    updateQr();
+  </script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:,">
+  <title>Sound Without Limits — WebAR</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: #0a0f14; color: white; font: 16px system-ui, sans-serif; }
+    body.ar-active { background: transparent; }
+    .controls {
+      position: fixed;
+      z-index: 10;
+      right: 12px;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 12px;
+      display: grid;
+      justify-items: center;
+      gap: 12px;
+      pointer-events: none;
+      text-align: center;
+    }
+    #status { margin: 0; padding: 8px 14px; border-radius: 12px; background: #0a0f14ed; }
+    button {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 999px;
+      padding: 14px 28px;
+      background: #00e5ff;
+      color: #0a0f14;
+      font: 700 16px system-ui, sans-serif;
+    }
+    button:disabled { opacity: .6; }
+  </style>
+</head>
+<body>
+  <!-- MindAR сопоставляет кадры камеры с первым изображением из файла targets.mind. -->
+  <a-scene
+    mindar-image="imageTargetSrc: ./assets/targets.mind; autoStart: false; uiLoading: no; uiError: no; uiScanning: no;"
+    color-space="sRGB"
+    renderer="colorManagement: true; physicallyCorrectLights: true"
+    vr-mode-ui="enabled: false"
+    xr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false">
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+    <a-light type="ambient" color="#e5faff" intensity="1.3"></a-light>
+    <a-light type="directional" color="#d1fbff" intensity="2" position="1 2 3"></a-light>
+
+    <a-entity mindar-image-target="targetIndex: 0">
+      <!-- Смещение родителя держит модель над плоскостью плаката, пока дочерняя группа движется. -->
+      <a-entity position="0 0.06 0.18">
+        <a-entity id="headphones-fallback"
+          animation="property: rotation; to: 0 360 0; loop: true; dur: 9000; easing: linear"
+          animation__float="property: position; to: 0 0.15 0; dir: alternate; loop: true; dur: 1600; easing: easeInOutSine">
+          <a-torus position="0 0.02 0" radius="0.29" radius-tubular="0.032" arc="180"
+            material="color: #1a1a1a; metalness: 0.6; roughness: 0.4; emissive: #00e5ff; emissiveIntensity: 0.4"></a-torus>
+          <a-cylinder position="-0.29 -0.035 0" radius="0.027" height="0.14" color="#1a1a1a"></a-cylinder>
+          <a-cylinder position="0.29 -0.035 0" radius="0.027" height="0.14" color="#1a1a1a"></a-cylinder>
+          <a-cylinder position="-0.29 -0.13 0" rotation="90 0 0" radius="0.105" height="0.09"
+            material="color: #1a1a1a; metalness: 0.6; roughness: 0.4; emissive: #00e5ff; emissiveIntensity: 0.4"></a-cylinder>
+          <a-cylinder position="0.29 -0.13 0" rotation="90 0 0" radius="0.105" height="0.09"
+            material="color: #1a1a1a; metalness: 0.6; roughness: 0.4; emissive: #00e5ff; emissiveIntensity: 0.4"></a-cylinder>
+          <a-torus position="-0.29 -0.13 0.05" radius="0.075" radius-tubular="0.018" color="#1a1a1a"></a-torus>
+          <a-torus position="0.29 -0.13 0.05" radius="0.075" radius-tubular="0.018" color="#1a1a1a"></a-torus>
+        </a-entity>
+        <!-- Когда появится GLB-модель, удали блок #headphones-fallback и раскомментируй этот. При необходимости подгони scale, position и rotation.
+        <a-entity
+          animation="property: rotation; to: 0 360 0; loop: true; dur: 9000; easing: linear"
+          animation__float="property: position; to: 0 0.15 0; dir: alternate; loop: true; dur: 1600; easing: easeInOutSine">
+          <a-gltf-model src="./assets/headphones.glb" scale="0.5 0.5 0.5"
+            position="0 0 0" rotation="0 0 0"></a-gltf-model>
+        </a-entity>
+        -->
+      </a-entity>
+    </a-entity>
+  </a-scene>
+
+  <div class="controls">
+    <p id="status" role="status">Проверяем файл маркера…</p>
+    <button id="start" type="button" disabled>Начать AR</button>
+  </div>
+
+  <script>
+    const scene = document.querySelector('a-scene');
+    const target = document.querySelector('[mindar-image-target]');
+    const startButton = document.querySelector('#start');
+    const status = document.querySelector('#status');
+    const targetPath = './assets/targets.mind';
+
+    function showStatus(message) {
+      status.textContent = message;
+      status.hidden = !message;
+    }
+
+    // Проверяем файл заранее, чтобы нажатие запускало камеру напрямую.
+    async function prepare() {
+      try {
+        const response = await fetch(targetPath, { method: 'HEAD' });
+        if (response.status === 404) {
+          throw new Error('Файл assets/targets.mind не найден (HTTP 404). Скомпилируйте плакат по README.md.');
+        }
+        if (!response.ok) {
+          throw new Error('Не удалось проверить assets/targets.mind (HTTP ' + response.status + ').');
+        }
+        if (!scene.hasLoaded) {
+          await new Promise(resolve => scene.addEventListener('loaded', resolve, { once: true }));
+        }
+        showStatus('Разрешите доступ к камере, затем наведите её на плакат.');
+        startButton.disabled = false;
+      } catch (error) {
+        console.error('WebAR. Ошибка загрузки маркера.', error);
+        showStatus(error.message);
+      }
+    }
+
+    function showArError(error) {
+      console.error('WebAR. Ошибка запуска MindAR.', error);
+      showStatus('Не удалось запустить AR. Проверьте разрешение камеры и перезагрузите страницу.');
+    }
+
+    scene.addEventListener('arReady', () => showStatus('Наведите камеру на плакат целиком.'));
+    scene.addEventListener('arError', event => showArError(event.detail));
+    target.addEventListener('targetFound', () => showStatus(''));
+    target.addEventListener('targetLost', () => showStatus('Наведите камеру на плакат целиком.'));
+
+    startButton.addEventListener('click', () => {
+      startButton.hidden = true;
+      document.body.classList.add('ar-active');
+      showStatus('Запускаем камеру…');
+      try {
+        Promise.resolve(scene.systems['mindar-image-system'].start()).catch(showArError);
+      } catch (error) {
+        showArError(error);
+      }
+    });
+
+    if (window.AFRAME?.components['mindar-image']) {
+      prepare();
+    } else {
+      console.error('WebAR. Проверьте загрузку A-Frame и MindAR с CDN.');
+      showStatus('Не удалось загрузить библиотеки AR. Проверьте подключение к интернету.');
+    }
+  </script>
+</body>
+</html>
